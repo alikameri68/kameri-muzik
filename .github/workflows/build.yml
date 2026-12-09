@@ -57,9 +57,9 @@ jobs:
           name: KameriMuzik-${{ steps.apk.outputs.version }}
           path: ${{ steps.apk.outputs.path }}
 
-      # main dalına her gönderimde telefondan doğrudan indirilebilen bir sürüm yayımlanır.
+      # main dalına her gönderimde (ya da elle başlatınca) telefondan indirilebilen bir sürüm yayımlanır.
       - name: Sürüm yayımla
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.apk.outputs.version }}
