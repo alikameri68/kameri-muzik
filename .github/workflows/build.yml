@@ -24,7 +24,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
 
       # İsteğe bağlı: depo sırlarına KAMERI_KEYSTORE_BASE64 eklenirse o anahtarla imzalanır.
       - name: İmza anahtarı
@@ -41,12 +41,20 @@ jobs:
           KAMERI_KEYSTORE_PASSWORD: ${{ secrets.KAMERI_KEYSTORE_PASSWORD }}
           KAMERI_KEY_ALIAS: ${{ secrets.KAMERI_KEY_ALIAS }}
           KAMERI_KEY_PASSWORD: ${{ secrets.KAMERI_KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # Derleme hatası olursa hatalar Actions sayfasında ve API'de görünsün diye işaretlenir.
+      - name: Hataları göster
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|Could not|^> " "$RUNNER_TEMP/build.log" | head -60 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
 
       - name: APK'yı adlandır
         id: apk
         run: |
-          VERSION="1.1.${GITHUB_RUN_NUMBER}"
+          VERSION="2.4.${GITHUB_RUN_NUMBER}"
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk "out/KameriMuzik-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"

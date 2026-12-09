@@ -1,23 +1,22 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // Sürüm numarası GitHub Actions'taki çalıştırma sayısından gelir; her yeni APK
-// bir öncekinin üstüne güncelleme olarak kurulabilir.
+// bir öncekinin üstüne güncelleme olarak kurulabilir. 2.x sürümleri 1.1.x'in üstündedir.
 val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.kameri.muzik"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kameri.muzik"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 100 + buildNumber
-        versionName = "1.1.$buildNumber"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 200 + buildNumber
+        versionName = "2.4.$buildNumber"
     }
 
     // Her derleme aynı anahtarla imzalanırsa yeni APK eskisini silmeden kurulur.
@@ -57,32 +56,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    buildFeatures {
-        compose = true
-    }
 }
 
 dependencies {
-    val media3 = "1.5.1"
-
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-
-    implementation("androidx.media3:media3-exoplayer:$media3")
-    implementation("androidx.media3:media3-session:$media3")
-    implementation("androidx.media3:media3-ui:$media3")
-    implementation("com.google.guava:guava:33.3.1-android")
-
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("io.coil-kt:coil-video:2.7.0")
-    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.media:media:1.7.0")
 }
