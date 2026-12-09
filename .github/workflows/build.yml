@@ -1,23 +1,71 @@
 name: APK
+
 on:
   push:
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: KameriMuzik
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q KameriMuzik.zip
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - run: gradle assembleDebug --no-daemon --stacktrace
-        working-directory: KameriMuzik
+
+      # İsteğe bağlı: depo sırlarına KAMERI_KEYSTORE_BASE64 eklenirse o anahtarla imzalanır.
+      - name: İmza anahtarı
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KAMERI_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kameri.jks"
+            echo "KAMERI_KEYSTORE_FILE=$RUNNER_TEMP/kameri.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: APK derle
+        env:
+          KAMERI_KEYSTORE_PASSWORD: ${{ secrets.KAMERI_KEYSTORE_PASSWORD }}
+          KAMERI_KEY_ALIAS: ${{ secrets.KAMERI_KEY_ALIAS }}
+          KAMERI_KEY_PASSWORD: ${{ secrets.KAMERI_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: APK'yı adlandır
+        id: apk
+        run: |
+          VERSION="1.1.${GITHUB_RUN_NUMBER}"
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk "out/KameriMuzik-${VERSION}.apk"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "path=KameriMuzik/out/KameriMuzik-${VERSION}.apk" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: KameriMuzik-debug
-          path: KameriMuzik/app/build/outputs/apk/debug/*.apk
+          name: KameriMuzik-${{ steps.apk.outputs.version }}
+          path: ${{ steps.apk.outputs.path }}
+
+      # main dalına her gönderimde telefondan doğrudan indirilebilen bir sürüm yayımlanır.
+      - name: Sürüm yayımla
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          name: Kamerî Müzik ${{ steps.apk.outputs.version }}
+          body: |
+            Kurmak için aşağıdaki APK dosyasını telefona indirip aç.
+            Aynı imzayla imzalandığı için önceki sürümün üzerine güncelleme olarak kurulur.
+          files: ${{ steps.apk.outputs.path }}
+          make_latest: true
