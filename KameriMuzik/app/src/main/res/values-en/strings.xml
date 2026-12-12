@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kamerî Müzik</string>
+    <string name="channel_name">Now playing</string>
+    <string name="widget_desc">Current song and controls</string>
+    <string name="n_prev">Previous</string>
+    <string name="n_next">Next</string>
+    <string name="n_play">Play</string>
+    <string name="n_pause">Pause</string>
+    <string name="n_playpause">Play / pause</string>
+    <string name="n_fav">Add to favorites</string>
+    <string name="n_unfav">Remove from favorites</string>
+    <string name="w_tap">Tap to listen</string>
+</resources>

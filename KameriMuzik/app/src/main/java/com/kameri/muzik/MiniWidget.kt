@@ -25,7 +25,7 @@ class MiniWidget : AppWidgetProvider() {
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_mini)
                 val has = Bus.title.isNotEmpty()
                 rv.setTextViewText(R.id.w_title, if (has) Bus.title else ctx.getString(R.string.app_name))
-                rv.setTextViewText(R.id.w_sub, if (has) Bus.sub else "Dinlemek için dokun")
+                rv.setTextViewText(R.id.w_sub, if (has) Bus.sub else ctx.getString(R.string.w_tap))
                 val art = Bus.art
                 if (art != null) rv.setImageViewBitmap(R.id.w_art, small(art))
                 else rv.setImageViewResource(R.id.w_art, R.mipmap.ic_launcher)

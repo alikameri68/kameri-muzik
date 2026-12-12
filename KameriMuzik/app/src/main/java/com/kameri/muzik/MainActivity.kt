@@ -181,6 +181,7 @@ class MainActivity : ComponentActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
                 val u = req.url
+                if (u.host == HOST && u.path == "/net/get") return netGet(u.getQueryParameter("u"))
                 if (u.host == HOST && (u.path ?: "").startsWith("/media/")) {
                     return lib.handle(u.path!!.removePrefix("/media/"), req.requestHeaders ?: emptyMap())
                 }
@@ -442,6 +443,39 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } catch (_: Exception) { "err" }
+    }
+
+    /** Podcast akışı ve arama sonuçlarını, izin vermeyen (CORS) sitelerden aynı kökene aktarır. */
+    private fun netGet(url: String?): WebResourceResponse {
+        val h = mutableMapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store")
+        fun fail(code: Int, msg: String) =
+            WebResourceResponse("text/plain", "utf-8", code, msg, h, java.io.ByteArrayInputStream(ByteArray(0)))
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return fail(400, "Bad Request")
+        return try {
+            fun open(t: java.net.URL): java.net.HttpURLConnection {
+                val c = t.openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 15000; c.readTimeout = 20000
+                c.instanceFollowRedirects = false
+                c.setRequestProperty("User-Agent", "KameriMuzik/" + appVer())
+                return c
+            }
+            var target = java.net.URL(url)
+            var conn = open(target)
+            var hops = 0
+            while (conn.responseCode in 300..399 && hops < 5) {
+                val loc = conn.getHeaderField("Location") ?: break
+                target = java.net.URL(target, loc); conn.disconnect(); conn = open(target); hops++
+            }
+            if (conn.responseCode !in 200..299) return fail(502, "Bad Gateway")
+            val out = java.io.ByteArrayOutputStream()
+            conn.inputStream.use { inp ->
+                val buf = ByteArray(16384); var total = 0
+                while (true) { val n = inp.read(buf); if (n < 0) break; total += n; if (total > 8 * 1024 * 1024) break; out.write(buf, 0, n) }
+            }
+            val type = (conn.contentType ?: "text/plain").substringBefore(';').trim()
+            conn.disconnect()
+            WebResourceResponse(type, "utf-8", 200, "OK", h, java.io.ByteArrayInputStream(out.toByteArray()))
+        } catch (_: Exception) { fail(502, "Bad Gateway") }
     }
 
     private fun appVer(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }

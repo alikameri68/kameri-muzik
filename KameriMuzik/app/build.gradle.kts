@@ -16,7 +16,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 200 + buildNumber
-        versionName = "2.4.$buildNumber"
+        versionName = "2.5.$buildNumber"
     }
 
     // Her derleme aynı anahtarla imzalanırsa yeni APK eskisini silmeden kurulur.

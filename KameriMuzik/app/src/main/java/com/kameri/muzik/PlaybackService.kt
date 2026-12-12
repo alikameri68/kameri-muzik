@@ -157,7 +157,7 @@ class PlaybackService : Service() {
             )
         st.addCustomAction(
             PlaybackStateCompat.CustomAction.Builder(
-                A_FAV, if (Bus.fav) "Favorilerden çıkar" else "Favorilere ekle",
+                A_FAV, getString(if (Bus.fav) R.string.n_unfav else R.string.n_fav),
                 if (Bus.fav) R.drawable.ic_fav_on else R.drawable.ic_fav_off
             ).build()
         )
@@ -209,14 +209,14 @@ class PlaybackService : Service() {
             .setShowWhen(false)
             .setOngoing(Bus.playing)
             .setColor(0xFF1B4D3E.toInt())
-            .addAction(android.R.drawable.ic_media_previous, "Önceki", act(A_PREV, 1))
+            .addAction(android.R.drawable.ic_media_previous, getString(R.string.n_prev), act(A_PREV, 1))
             .addAction(
                 if (Bus.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-                if (Bus.playing) "Duraklat" else "Çal",
+                getString(if (Bus.playing) R.string.n_pause else R.string.n_play),
                 act(if (Bus.playing) A_PAUSE else A_PLAY, 2)
             )
-            .addAction(android.R.drawable.ic_media_next, "Sonraki", act(A_NEXT, 3))
-            .addAction(if (Bus.fav) R.drawable.ic_fav_on else R.drawable.ic_fav_off, if (Bus.fav) "Favorilerden çıkar" else "Favorilere ekle", act(A_FAV, 4))
+            .addAction(android.R.drawable.ic_media_next, getString(R.string.n_next), act(A_NEXT, 3))
+            .addAction(if (Bus.fav) R.drawable.ic_fav_on else R.drawable.ic_fav_off, getString(if (Bus.fav) R.string.n_unfav else R.string.n_fav), act(A_FAV, 4))
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(session.sessionToken)

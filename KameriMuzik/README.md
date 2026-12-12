@@ -1,4 +1,4 @@
-# Kamerî Müzik 2.4 (birleşik sürüm)
+# Kamerî Müzik 2.5
 
 1.1.x'in yerel (otomatik tarama, arka planda çalma, küçük pencerede video) özellikleriyle
 2.x arayüzünün bütün özellikleri tek uygulamada.
@@ -9,6 +9,7 @@
 - **Ses**: ekolayzır, ses düzeyi eşitleme, şarkılar arası geçiş, yumuşak duraklatma, gece sesi
 - **Yapay zekâ** (kendi Gemini anahtarınla): liste kurma, sanatçı düzeltme, sözleri yazıya dökme
 - **Radyo**: radio-browser.info'dan arama, adresle ekleme
+- **Podcast**: abone olma, arama, yeni bölüm haberi, kaldığın yerden devam
 - **Ezan vaktinde** kısma ya da duraklatma (81 il, yaklaşık hesap)
 - **Listeler**: akıllı listeler, kodla paylaşma, yinelenenleri bulma
 - Bildirim, kilit ekranı, ana ekran widget'ı, küçük pencerede video (PiP)

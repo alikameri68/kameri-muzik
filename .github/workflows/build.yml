@@ -54,7 +54,7 @@ jobs:
       - name: APK'yı adlandır
         id: apk
         run: |
-          VERSION="2.4.${GITHUB_RUN_NUMBER}"
+          VERSION="2.5.${GITHUB_RUN_NUMBER}"
           mkdir -p out
           cp app/build/outputs/apk/release/*.apk "out/KameriMuzik-${VERSION}.apk"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
