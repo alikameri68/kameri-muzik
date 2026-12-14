@@ -104,21 +104,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.connect()
         if (autoScan) observer.start()
 
-        registerOnline(stations.map { it.track })
-        podcasts.forEach { p -> registerOnline(store.episodes(p.id).map { it.track(p) }, episodes = true) }
-        refreshPodcasts(force = false)
+        runCatching {
+            registerOnline(stations.map { it.track })
+            podcasts.forEach { p -> registerOnline(store.episodes(p.id).map { it.track(p) }, episodes = true) }
+            refreshPodcasts(force = false)
+        }
 
         // Podcast bölümlerinde kaldığın yer: çalarken birkaç saniyede bir kaydedilir.
         viewModelScope.launch {
             while (isActive) {
                 delay(5000)
-                if (player.isPlaying) saveEpisodePosition()
+                if (player.isPlaying) runCatching { saveEpisodePosition() }
             }
         }
         // Ezan vakti: yirmi saniyede bir bakılır.
         viewModelScope.launch {
             while (isActive) {
-                ezanCheck()
+                runCatching { ezanCheck() }
                 delay(20_000)
             }
         }

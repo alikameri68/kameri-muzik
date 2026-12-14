@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kameri.muzik.ui.AppRoot
+import com.kameri.muzik.ui.CrashScreen
 import com.kameri.muzik.ui.theme.KameriTheme
 
 /** Pencere içinde pencere durumu; arayüz ile Activity arasında paylaşılır. */
@@ -26,6 +27,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val crash = java.io.File(filesDir, "crash.txt")
+        if (crash.exists()) {
+            val text = runCatching { crash.readText() }.getOrDefault("")
+            setContent { CrashScreen(text) { crash.delete(); recreate() } }
+            return
+        }
         setContent {
             val vm: MainViewModel = viewModel()
             KameriTheme(vm.themeMode, vm.textScale) {
