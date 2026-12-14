@@ -1,14 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kamerî Müzik</string>
-    <string name="channel_name">Çalan parça</string>
-    <string name="widget_desc">Çalan şarkı ve düğmeler</string>
-    <string name="n_prev">Önceki</string>
-    <string name="n_next">Sonraki</string>
-    <string name="n_play">Çal</string>
-    <string name="n_pause">Duraklat</string>
-    <string name="n_playpause">Çal / duraklat</string>
-    <string name="n_fav">Favorilere ekle</string>
-    <string name="n_unfav">Favorilerden çıkar</string>
-    <string name="w_tap">Dinlemek için dokun</string>
 </resources>
