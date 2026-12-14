@@ -38,6 +38,8 @@ sealed interface Sheet {
     data object PodcastUrl : Sheet
     data class PodcastDetail(val id: String) : Sheet
     data object Ezan : Sheet
+    data object AiList : Sheet
+    data object AiKey : Sheet
 }
 
 @Stable

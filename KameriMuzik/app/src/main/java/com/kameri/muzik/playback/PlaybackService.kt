@@ -6,7 +6,13 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
@@ -21,10 +27,23 @@ class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
 
-        val player = ExoPlayer.Builder(this)
+        // Karaoke için ses zincirine vokal kısma işlemcisi eklenir (kapalıyken sesi olduğu gibi geçirir).
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setAudioProcessors(arrayOf(Karaoke.processor))
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -43,7 +62,13 @@ class PlaybackService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 SoundFx.attach(audioSessionId)
             }
+
+            override fun onEvents(p: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) updateWidget(p)
+            }
         })
+        livePlayer = player
+        updateWidget(player)
 
         val openApp = PendingIntent.getActivity(
             this,
@@ -58,6 +83,20 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
+    private fun updateWidget(p: Player) {
+        val uri = p.mediaMetadata.artworkUri
+        val ctx = applicationContext
+        Thread {
+            val art = MiniWidget.loadArt(ctx, uri)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { MiniWidget.push(ctx, livePlayer, art) }
+        }.start()
+    }
+
+    companion object {
+        /** Widget düğmelerinin ulaştığı oynatıcı (servis çalışıyorsa). */
+        @Volatile var livePlayer: ExoPlayer? = null
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -68,6 +107,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        livePlayer = null
+        MiniWidget.push(this, null, null)
         SoundFx.release()
         session?.run {
             player.release()

@@ -369,6 +369,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .filter { !it.isVideo }
             .take(limit)
 
+    // Yapay zekâ
+
+    var geminiKey by mutableStateOf(prefs.geminiKey)
+        private set
+    var aiBusy by mutableStateOf(false)
+        private set
+
+    fun changeGeminiKey(value: String) {
+        geminiKey = value.trim()
+        prefs.geminiKey = geminiKey
+        post(if (geminiKey.isEmpty()) "Anahtar silindi" else "Anahtar kaydedildi")
+    }
+
+    /** "Bana liste kur": kitaplıktan isteğe göre liste; kurulunca listeyi döndürür. */
+    suspend fun aiPlaylist(want: String): Long? {
+        val songs = tracks.filter { !it.isVideo }
+        if (songs.size < 5) { post("Liste kurmak için en az 5 parça gerekli"); return null }
+        aiBusy = true
+        return try {
+            val (name, chosen) = com.kameri.muzik.data.Gemini.playlist(geminiKey, want, songs, playCounts, lastPlayed)
+            if (chosen.size < 3) { post("Uygun parça bulunamadı, isteği değiştirip dene"); null }
+            else createPlaylist(name, chosen)
+        } catch (e: Exception) {
+            post("Yapay zekâ: " + (e.message ?: "bağlantı yok")); null
+        } finally {
+            aiBusy = false
+        }
+    }
+
     // Yeni akıllı listeler
 
     fun freshDownloads(): List<Track> {

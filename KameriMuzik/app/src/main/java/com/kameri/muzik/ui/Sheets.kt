@@ -47,6 +47,8 @@ import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,6 +131,8 @@ fun SheetHost(vm: MainViewModel) {
         Sheet.PodcastUrl -> PodcastUrlSheet(vm)
         is Sheet.PodcastDetail -> PodcastDetailSheet(vm, sheet.id)
         Sheet.Ezan -> EzanSheet(vm)
+        Sheet.AiList -> AiListSheet(vm)
+        Sheet.AiKey -> AiKeySheet(vm)
     }
 }
 
@@ -537,6 +541,14 @@ private fun SettingsSheet(vm: MainViewModel) {
             overlays.show(Sheet.Ezan)
         }
 
+        SectionLabel("Yapay zekâ")
+        SheetItem(Icons.Rounded.AutoAwesome, "Bana liste kur", tint = c.gold) {
+            overlays.show(if (vm.geminiKey.isBlank()) Sheet.AiKey else Sheet.AiList)
+        }
+        SheetItem(Icons.Rounded.Key, if (vm.geminiKey.isBlank()) "Gemini anahtarı ekle (ücretsiz)" else "Gemini anahtarı: kayıtlı") {
+            overlays.show(Sheet.AiKey)
+        }
+
         SectionLabel("Yedek")
         SheetItem(Icons.Rounded.Restore, "2.x yedeğinden geri yükle", tint = c.gold) {
             restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
@@ -765,6 +777,12 @@ private fun EqualizerSheet() {
             body = "Kapalıyken ses hiçbir işlemden geçmeden, olduğu gibi çalar.",
             checked = fx.enabled,
             onChange = fx::changeEnabled,
+        )
+        ToggleRow(
+            title = "Karaoke",
+            body = "Şarkıcının sesini kısar, müziği bırakır. Çoğu stüdyo kaydında işe yarar; tek kanallı ve canlı kayıtlarda etkisi az olur.",
+            checked = com.kameri.muzik.playback.Karaoke.on,
+            onChange = { com.kameri.muzik.playback.Karaoke.change(it) },
         )
         SectionLabel("Hazır ayarlar")
         FlowRow(

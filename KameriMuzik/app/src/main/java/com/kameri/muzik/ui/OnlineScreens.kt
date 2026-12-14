@@ -501,3 +501,67 @@ fun EzanSheet(vm: MainViewModel) {
         )
     }
 }
+
+// ---------------------------------------------------------------- Yapay zekâ
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AiListSheet(vm: MainViewModel) {
+    val overlays = LocalOverlays.current
+    val scope = rememberCoroutineScope()
+    var want by remember { mutableStateOf("") }
+    KSheet {
+        SheetHeader("Bana liste kur", "Kitaplığından, isteğine göre")
+        InputField(want, "Ör. Bozkır havası, türküler, 1 saat") { want = it }
+        FlowRow(
+            Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Sabah yürüyüşü için enerjik", "Ders çalışırken sakin", "Hüzünlü akşam", "Yolculuk", "Uzun süredir dinlemediğim güzeller")
+                .forEach { idea -> ChoiceChip(idea, want == idea) { want = idea } }
+        }
+        Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (vm.aiBusy) {
+                CircularProgressIndicator(color = LocalKameriColors.current.gold, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Liste kuruluyor…", style = KType.Subtitle, color = LocalKameriColors.current.textSecondary)
+            } else {
+                ActionChip(Icons.Rounded.Add, "Listeyi kur", main = true) {
+                    if (want.isBlank()) return@ActionChip
+                    scope.launch {
+                        val id = vm.aiPlaylist(want.trim())
+                        if (id != null) { overlays.close(); overlays.openList = ListRef.User(id) }
+                    }
+                }
+            }
+        }
+        Text(
+            "Yalnız şarkı adları, sanatçılar ve dinlenme sayıları Google'a gönderilir; ses gönderilmez.",
+            style = KType.Body, color = LocalKameriColors.current.textSecondary,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+fun AiKeySheet(vm: MainViewModel) {
+    val overlays = LocalOverlays.current
+    var key by remember { mutableStateOf(vm.geminiKey) }
+    KSheet {
+        SheetHeader("Gemini anahtarı", "aistudio.google.com/apikey adresinden ücretsiz alınır")
+        InputField(key, "AIza…") { key = it }
+        Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionChip(Icons.Rounded.Add, "Kaydet", main = true) {
+                vm.changeGeminiKey(key)
+                overlays.show(if (key.isBlank()) Sheet.Settings else Sheet.AiList)
+            }
+            if (vm.geminiKey.isNotBlank()) ActionChip(Icons.Rounded.Close, "Sil") { vm.changeGeminiKey(""); key = "" }
+        }
+        Text(
+            "Anahtar yalnız bu telefonda saklanır.",
+            style = KType.Body, color = LocalKameriColors.current.textSecondary,
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+        )
+    }
+}

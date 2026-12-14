@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -54,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,7 +117,22 @@ fun LyricsScreen(vm: MainViewModel) {
                     Text(track?.title ?: "", style = KType.RowTitle, color = night.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(track?.artist ?: "", style = KType.Body, color = night.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                RoundIcon(Icons.Rounded.Refresh, "Sözleri yeniden ara") { scope.launch { load(true) } }
+                val k = com.kameri.muzik.playback.Karaoke
+                RoundIcon(Icons.Rounded.Mic, if (k.on) "Karaokeyi kapat" else "Karaoke", active = k.on) {
+                    k.change(!k.on)
+                    vm.post(if (k.on) "Karaoke açık · vokal kısıldı" else "Karaoke kapalı")
+                }
+                Spacer(Modifier.width(8.dp))
+                RoundIcon(Icons.Rounded.Share, "Söz kartı paylaş") {
+                    val t = track; val l = lyrics
+                    if (t != null && l != null) {
+                        val lines = if (l.synced) {
+                            val i = l.lines.indexOfLast { it.timeMs <= pos + 150 }.coerceAtLeast(0)
+                            l.lines.drop(i).map { it.text }.filter { it.isNotBlank() }.take(2)
+                        } else (l.plain ?: "").lines().filter { it.isNotBlank() }.take(4)
+                        scope.launch { LyricCard.share(ctx, t, lines) }
+                    }
+                }
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -133,7 +153,10 @@ fun LyricsScreen(vm: MainViewModel) {
                         if (tried) "Yeniden ara" else null,
                     ) { scope.launch { load(true) } }
                     l.instrumental && !l.synced && l.plain.isNullOrBlank() -> Message("Enstrümantal parça", "Bu parçada söz yok.", null) {}
-                    l.synced -> SyncedLyrics(l, pos) { ms -> vm.player.seekTo(ms) }
+                    l.synced -> SyncedLyrics(
+                        l, pos, com.kameri.muzik.playback.Karaoke.on,
+                        onShare = { i -> scope.launch { LyricCard.share(ctx, track, l.lines.drop(i).map { it.text }.filter { it.isNotBlank() }.take(2)) } },
+                    ) { ms -> vm.player.seekTo(ms) }
                     else -> PlainLyrics(l.plain ?: "")
                 }
             }
@@ -163,8 +186,9 @@ fun LyricsScreen(vm: MainViewModel) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalTextApi::class)
 @Composable
-private fun SyncedLyrics(l: Lyrics, pos: Long, onSeek: (Long) -> Unit) {
+private fun SyncedLyrics(l: Lyrics, pos: Long, karaoke: Boolean, onShare: (Int) -> Unit, onSeek: (Long) -> Unit) {
     val night = PlayerColors
     val lines = l.lines
     val cur = remember(lines, pos) {
@@ -197,15 +221,24 @@ private fun SyncedLyrics(l: Lyrics, pos: Long, onSeek: (Long) -> Unit) {
                 label = "lyricColor",
             )
             val scale by animateFloatAsState(if (active) 1f else 0.9f, label = "lyricScale")
+            // Karaokede söylenen satır soldan sağa altınla dolar.
+            val fill = if (karaoke && active) {
+                val end = lines.getOrNull(i + 1)?.timeMs ?: (line.timeMs + 5000)
+                ((pos - line.timeMs).toFloat() / ((end - line.timeMs) * 0.9f).coerceAtLeast(300f)).coerceIn(0f, 1f)
+            } else -1f
             Text(
                 line.text.ifBlank { "♪" },
-                style = KType.Lyric,
-                color = color,
+                style = if (fill >= 0f) KType.Lyric.copy(
+                    brush = Brush.horizontalGradient(
+                        0f to night.gold, fill to night.gold, (fill + 0.001f).coerceAtMost(1f) to Color.White, 1f to Color.White,
+                    ),
+                ) else KType.Lyric,
+                color = if (fill >= 0f) Color.Unspecified else color,
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSeek(line.timeMs) }
+                    .combinedClickable(onClick = { onSeek(line.timeMs) }, onLongClick = { onShare(i) })
                     .padding(vertical = 4.dp),
             )
         }
@@ -270,16 +303,16 @@ private fun Message(title: String, body: String, action: String?, onAction: () -
 }
 
 @Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     val night = PlayerColors
     Box(
         Modifier
             .size(46.dp)
             .clip(CircleShape)
-            .background(night.text.copy(alpha = 0.08f))
+            .background(if (active) night.gold else night.text.copy(alpha = 0.08f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = night.text, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = label, tint = if (active) night.bg else night.text, modifier = Modifier.size(26.dp))
     }
 }

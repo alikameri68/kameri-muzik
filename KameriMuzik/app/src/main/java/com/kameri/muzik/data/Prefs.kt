@@ -58,6 +58,10 @@ class Prefs(context: Context) {
         get() = sp.getFloat("textScale", 1f)
         set(value) = sp.edit().putFloat("textScale", value).apply()
 
+    var geminiKey: String
+        get() = sp.getString("gemKey", "") ?: ""
+        set(value) = sp.edit().putString("gemKey", value).apply()
+
     // Kaldığın yerden devam
 
     data class Session(val keys: List<String>, val index: Int, val positionMs: Long)
