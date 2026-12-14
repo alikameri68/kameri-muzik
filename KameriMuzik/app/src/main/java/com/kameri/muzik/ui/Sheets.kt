@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -121,6 +123,12 @@ fun SheetHost(vm: MainViewModel) {
         Sheet.Queue -> QueueSheet(vm)
         Sheet.Lyrics -> LyricsScreen(vm)
         Sheet.Equalizer -> EqualizerSheet()
+        is Sheet.RadioSearch -> RadioSearchSheet(vm, sheet.popular)
+        Sheet.RadioUrl -> RadioUrlSheet(vm)
+        Sheet.PodcastSearch -> PodcastSearchSheet(vm)
+        Sheet.PodcastUrl -> PodcastUrlSheet(vm)
+        is Sheet.PodcastDetail -> PodcastDetailSheet(vm, sheet.id)
+        Sheet.Ezan -> EzanSheet(vm)
     }
 }
 
@@ -128,7 +136,7 @@ fun SheetHost(vm: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun KSheet(content: @Composable ColumnScope.() -> Unit) {
+internal fun KSheet(content: @Composable ColumnScope.() -> Unit) {
     val c = LocalKameriColors.current
     val overlays = LocalOverlays.current
     ModalBottomSheet(
@@ -152,7 +160,7 @@ private fun KSheet(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SheetHeader(title: String, subtitle: String? = null, track: Track? = null) {
+internal fun SheetHeader(title: String, subtitle: String? = null, track: Track? = null) {
     val c = LocalKameriColors.current
     Row(
         Modifier
@@ -181,7 +189,7 @@ private fun SheetHeader(title: String, subtitle: String? = null, track: Track? =
 }
 
 @Composable
-private fun SheetItem(
+internal fun SheetItem(
     icon: ImageVector,
     label: String,
     tint: Color = LocalKameriColors.current.text,
@@ -204,7 +212,7 @@ private fun SheetItem(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     val c = LocalKameriColors.current
     Text(
         text.uppercase(java.util.Locale("tr")),
@@ -485,6 +493,15 @@ private fun ConfirmDeleteDialog(vm: MainViewModel, id: Long) {
 private fun SettingsSheet(vm: MainViewModel) {
     val c = LocalKameriColors.current
     val overlays = LocalOverlays.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val restore = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            if (text != null) { vm.importBackup(text); overlays.close() } else vm.post("Dosya okunamadı")
+        }
+    }
     KSheet {
         SheetHeader("Ayarlar", "${vm.tracks.count { !it.isVideo }} parça · ${vm.tracks.count { it.isVideo }} video · ${vm.playlists.size} liste")
 
@@ -516,6 +533,15 @@ private fun SettingsSheet(vm: MainViewModel) {
             overlays.show(Sheet.Equalizer)
         }
 
+        SheetItem(Icons.Rounded.Mosque, "Ezan vaktinde: " + when (vm.ezanMode) { "kis" -> "müziği kıs"; "dur" -> "duraklat"; else -> "kapalı" }, tint = c.gold) {
+            overlays.show(Sheet.Ezan)
+        }
+
+        SectionLabel("Yedek")
+        SheetItem(Icons.Rounded.Restore, "2.x yedeğinden geri yükle", tint = c.gold) {
+            restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+        }
+
         SectionLabel("Kitaplık")
         ToggleRow(
             title = "Otomatik tarama",
@@ -536,7 +562,7 @@ private fun SettingsSheet(vm: MainViewModel) {
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalKameriColors.current
     Row(
         Modifier
@@ -776,7 +802,7 @@ private fun EqualizerSheet() {
 }
 
 @Composable
-private fun EqSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, valueText: String, onChange: (Float) -> Unit) {
+internal fun EqSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, valueText: String, onChange: (Float) -> Unit) {
     val c = LocalKameriColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

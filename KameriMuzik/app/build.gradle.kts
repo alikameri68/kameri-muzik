@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 300 + buildNumber
-        versionName = "3.0.$buildNumber"
+        versionName = "3.1.$buildNumber"
     }
 
     // Her derleme aynı anahtarla imzalanırsa yeni APK eskisini silmeden kurulur.
@@ -79,6 +79,7 @@ dependencies {
 
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-ui:$media3")
     implementation("com.google.guava:guava:33.3.1-android")
 

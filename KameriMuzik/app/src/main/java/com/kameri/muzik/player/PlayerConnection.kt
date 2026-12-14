@@ -129,6 +129,15 @@ class PlayerConnection(private val context: Context) {
         c.play()
     }
 
+    /** Sırayı verilen konumdan başlatır (podcast bölümünde kaldığı yerden devam için). */
+    fun playFrom(queue: List<Track>, index: Int, positionMs: Long) {
+        val c = controller ?: return
+        if (queue.isEmpty()) return
+        c.setMediaItems(queue.map { it.toMediaItem() }, index.coerceIn(0, queue.lastIndex), positionMs.coerceAtLeast(0L))
+        c.prepare()
+        c.play()
+    }
+
     /** Sırayı çalmadan hazırlar; uygulama yeniden açıldığında kaldığı yerden devam eder. */
     fun restore(queue: List<Track>, index: Int, positionMs: Long) {
         val c = controller ?: return

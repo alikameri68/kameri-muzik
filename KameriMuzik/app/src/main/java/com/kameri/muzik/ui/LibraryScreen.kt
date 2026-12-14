@@ -81,6 +81,8 @@ private enum class LibraryTab(val label: String) {
     LISTS("Listeler"),
     VIDEO("Video"),
     FAVORITES("Beğeniler"),
+    RADIO("Radyo"),
+    PODCAST("Podcast"),
 }
 
 private enum class SortMode(val label: String) {
@@ -108,7 +110,7 @@ fun LibraryScreen(vm: MainViewModel, onPlay: (List<Track>, Int) -> Unit) {
             LibraryTab.MUSIC -> tracks.filter { !it.isVideo }
             LibraryTab.VIDEO -> tracks.filter { it.isVideo }
             LibraryTab.FAVORITES -> tracks.filter { it.key in favorites }
-            LibraryTab.LISTS -> emptyList()
+            LibraryTab.LISTS, LibraryTab.RADIO, LibraryTab.PODCAST -> emptyList()
         }
         val q = query.trim().lowercase(Turkish)
         val filtered = if (q.isEmpty()) {
@@ -266,6 +268,8 @@ fun LibraryScreen(vm: MainViewModel, onPlay: (List<Track>, Int) -> Unit) {
         ) {
             when {
                 tab == LibraryTab.LISTS -> PlaylistsTab(vm, bottomSpace, query)
+                tab == LibraryTab.RADIO -> RadioTab(vm, bottomSpace)
+                tab == LibraryTab.PODCAST -> PodcastTab(vm, bottomSpace)
 
                 // Boş durumda da aşağı çekip yenileyebilmek için kaydırılabilir kap.
                 list.isEmpty() -> BoxWithConstraints(Modifier.fillMaxSize()) {

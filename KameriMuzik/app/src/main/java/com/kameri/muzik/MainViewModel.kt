@@ -7,7 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kameri.muzik.data.Episode
+import com.kameri.muzik.data.LyricsRepo
 import com.kameri.muzik.data.MediaObserver
+import com.kameri.muzik.data.OnlineStore
+import com.kameri.muzik.data.Podcast
+import com.kameri.muzik.data.PodcastRepo
+import com.kameri.muzik.data.Prayer
+import com.kameri.muzik.data.Station
+import com.kameri.muzik.data.fold
 import com.kameri.muzik.data.MediaRepository
 import com.kameri.muzik.data.Playlist
 import com.kameri.muzik.data.Prefs
@@ -62,7 +70,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var sleep by mutableStateOf<SleepTimer?>(null)
         private set
 
-    val current: Track? get() = player.currentKey?.let { byKey[it] }
+    // Radyo, podcast, ezan vakti
+    private val store = OnlineStore(app)
+    var stations by mutableStateOf(store.stations())
+        private set
+    var podcasts by mutableStateOf(store.podcasts())
+        private set
+    var podPositions by mutableStateOf(store.positions())
+        private set
+    var lastPlayed by mutableStateOf(store.lastPlayed())
+        private set
+    /** İnternetten çalınan öğeler (radyo, podcast bölümü), anahtarlarıyla. */
+    var online by mutableStateOf<Map<String, Track>>(emptyMap())
+        private set
+    private var episodeKeys = setOf<String>()
+    var ezanMode by mutableStateOf(store.ezanMode)
+        private set
+    var ezanCity by mutableStateOf(store.ezanCity)
+        private set
+    private var ezActive: String? = null
+    private var ezPaused = false
+
+    val current: Track? get() = player.currentKey?.let { byKey[it] ?: online[it] }
 
     private val observer = MediaObserver(app) { refresh(silent = true) }
     private var scanJob: Job? = null
@@ -75,6 +104,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         player.connect()
         if (autoScan) observer.start()
 
+        registerOnline(stations.map { it.track })
+        podcasts.forEach { p -> registerOnline(store.episodes(p.id).map { it.track(p) }, episodes = true) }
+        refreshPodcasts(force = false)
+
+        // Podcast bölümlerinde kaldığın yer: çalarken birkaç saniyede bir kaydedilir.
+        viewModelScope.launch {
+            while (isActive) {
+                delay(5000)
+                if (player.isPlaying) saveEpisodePosition()
+            }
+        }
+        // Ezan vakti: yirmi saniyede bir bakılır.
+        viewModelScope.launch {
+            while (isActive) {
+                ezanCheck()
+                delay(20_000)
+            }
+        }
+
         // Dinlenme sayacı ve oturum kaydı: parça her değiştiğinde.
         viewModelScope.launch {
             snapshotFlow { player.currentKey }
@@ -84,11 +132,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val next = playCounts + (key to (playCounts[key] ?: 0) + 1)
                     playCounts = next
                     prefs.savePlayCounts(next)
+                    lastPlayed = lastPlayed + (key to System.currentTimeMillis())
+                    store.saveLastPlayed(lastPlayed)
                     saveSession()
                 }
         }
         viewModelScope.launch {
-            snapshotFlow { player.isPlaying }.collect { if (!it) saveSession() }
+            snapshotFlow { player.isPlaying }.collect { if (!it) { saveSession(); saveEpisodePosition() } }
         }
     }
 
@@ -173,7 +223,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun queue(): Pair<List<Track>, Int> {
         val (keys, index) = player.queueKeys()
-        return keys.mapNotNull { byKey[it] } to index
+        return keys.mapNotNull { byKey[it] ?: online[it] } to index
     }
 
     private fun saveSession() {
@@ -318,6 +368,221 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .mapNotNull { byKey[it.key] }
             .filter { !it.isVideo }
             .take(limit)
+
+    // Yeni akıllı listeler
+
+    fun freshDownloads(): List<Track> {
+        val since = System.currentTimeMillis() / 1000 - 7 * 86400
+        return tracks.filter { !it.isVideo && it.dateAdded >= since }.sortedByDescending { it.dateAdded }
+    }
+
+    fun favoritesRarelyPlayed(): List<Track> =
+        tracks.filter { !it.isVideo && it.key in favorites && (playCounts[it.key] ?: 0) < 5 }
+
+    fun forgotten(limit: Int = 50): List<Track> {
+        val old = System.currentTimeMillis() - 30L * 86400 * 1000
+        return tracks.filter { !it.isVideo && (lastPlayed[it.key] ?: Long.MAX_VALUE) < old }
+            .sortedByDescending { playCounts[it.key] ?: 0 }.take(limit)
+    }
+
+    // İnternet: radyo ve podcast
+
+    private fun registerOnline(list: List<Track>, episodes: Boolean = false) {
+        if (list.isEmpty()) return
+        online = online + list.associateBy { it.key }
+        if (episodes) episodeKeys = episodeKeys + list.map { it.key }
+    }
+
+    fun isEpisode(key: String?): Boolean = key != null && key in episodeKeys
+
+    fun addStation(st: Station) {
+        stations = listOf(st) + stations.filterNot { it.url == st.url }
+        store.saveStations(stations)
+        registerOnline(listOf(st.track))
+    }
+
+    fun removeStation(st: Station) {
+        stations = stations.filterNot { it.url == st.url }
+        store.saveStations(stations)
+        post("“${st.name}” kaldırıldı")
+    }
+
+    fun playStation(st: Station) {
+        if (stations.none { it.url == st.url }) addStation(st)
+        val list = stations.map { it.track }
+        registerOnline(list)
+        if (audioOnly) changeAudioOnly(false)
+        player.play(list, list.indexOfFirst { it.key == st.track.key }.coerceAtLeast(0))
+    }
+
+    fun episodes(p: Podcast): List<Episode> = store.episodes(p.id)
+
+    suspend fun subscribe(feed: String): Podcast? = try {
+        val (info, eps) = PodcastRepo.fetch(feed.trim())
+        val pod = (podcasts.firstOrNull { it.feed == info.feed } ?: info).copy(
+            title = info.title, author = info.author, image = info.image.ifBlank { podcasts.firstOrNull { it.feed == info.feed }?.image ?: "" },
+            seen = eps.firstOrNull()?.date ?: System.currentTimeMillis(), newCount = 0,
+        )
+        podcasts = listOf(pod) + podcasts.filterNot { it.id == pod.id }
+        store.savePodcasts(podcasts)
+        store.saveEpisodes(pod.id, eps)
+        registerOnline(eps.map { it.track(pod) }, episodes = true)
+        post("“${pod.title}” eklendi · ${eps.size} bölüm")
+        pod
+    } catch (e: Exception) {
+        post("Podcast okunamadı: ${e.message ?: "bağlantı yok"}")
+        null
+    }
+
+    fun unsubscribe(p: Podcast) {
+        podcasts = podcasts.filterNot { it.id == p.id }
+        store.savePodcasts(podcasts)
+        store.deleteEpisodes(p.id)
+        post("“${p.title}” aboneliği bırakıldı")
+    }
+
+    /** Abonelikleri yeniler; yeni bölüm varsa haber verir. Zorlanmazsa 6 saatte bir çalışır. */
+    fun refreshPodcasts(force: Boolean) {
+        if (podcasts.isEmpty()) return
+        if (!force && System.currentTimeMillis() - store.podChecked < 6 * 3600_000L) return
+        store.podChecked = System.currentTimeMillis()
+        viewModelScope.launch {
+            val fresh = ArrayList<String>()
+            val updated = podcasts.map { p ->
+                val r = runCatching { PodcastRepo.fetch(p.feed) }.getOrNull() ?: return@map p
+                val eps = r.second
+                store.saveEpisodes(p.id, eps)
+                registerOnline(eps.map { it.track(p) }, episodes = true)
+                val n = eps.count { it.date > p.seen }
+                if (n > 0) fresh.add(p.title)
+                p.copy(newCount = n, image = p.image.ifBlank { r.first.image })
+            }
+            podcasts = updated
+            store.savePodcasts(updated)
+            if (fresh.isNotEmpty()) post("Yeni bölüm: " + fresh.take(2).joinToString(", ") + if (fresh.size > 2) " ve ${fresh.size - 2} podcast daha" else "")
+            else if (force) post("Yeni bölüm yok")
+        }
+    }
+
+    fun playEpisode(p: Podcast, ep: Episode) {
+        val eps = store.episodes(p.id)
+        val i = eps.indexOfFirst { it.url == ep.url }.coerceAtLeast(0)
+        val list = eps.drop(i).take(30).map { it.track(p) }
+        registerOnline(list, episodes = true)
+        val saved = podPositions[list.first().key]
+        val start = if (saved != null && saved[2] == 0L && saved[0] > 15_000) saved[0] else 0L
+        if (p.newCount > 0) {
+            podcasts = podcasts.map { if (it.id == p.id) it.copy(newCount = 0, seen = eps.firstOrNull()?.date ?: it.seen) else it }
+            store.savePodcasts(podcasts)
+        }
+        if (audioOnly) changeAudioOnly(false)
+        player.playFrom(list, 0, start)
+        if (start > 0) post("Kaldığın yerden: " + com.kameri.muzik.data.formatTime(start))
+    }
+
+    private fun saveEpisodePosition() {
+        val key = player.currentKey ?: return
+        if (!isEpisode(key)) return
+        val c = player.controller ?: return
+        val pos = c.currentPosition
+        val dur = c.duration.takeIf { it > 0 } ?: (online[key]?.durationMs ?: 0L)
+        val done = if (dur > 0 && dur - pos < 45_000) 1L else 0L
+        podPositions = podPositions + (key to longArrayOf(pos, dur, done))
+        store.savePositions(podPositions)
+    }
+
+    // Ezan vakti
+
+    fun changeEzanMode(value: String) {
+        ezanMode = value
+        store.ezanMode = value
+        viewModelScope.launch { ezanCheck() }
+    }
+
+    fun changeEzanCity(value: String) {
+        ezanCity = value
+        store.ezanCity = value
+    }
+
+    private fun ezanCheck() {
+        val mode = ezanMode
+        val cal = java.util.Calendar.getInstance()
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0 + cal.get(java.util.Calendar.SECOND) / 3600.0
+        val times = Prayer.times(ezanCity, cal)
+        val act = if (mode == "off") null else Prayer.names.keys.firstOrNull { k ->
+            val t = times[k] ?: Double.NaN
+            !t.isNaN() && h >= t - 1 / 60.0 && h <= t + 7 / 60.0
+        }
+        if (act != null && ezActive == null) {
+            ezActive = act
+            val name = Prayer.names[act]
+            if (mode == "dur") {
+                if (player.isPlaying) { ezPaused = true; player.pause(); post("$name ezanı · müzik duraklatıldı") }
+            } else if (sleep == null) {
+                player.setVolume(0.15f)
+                if (player.isPlaying) post("$name ezanı · müzik kısıldı")
+            }
+        } else if (act == null && ezActive != null) {
+            ezActive = null
+            if (sleep == null) player.setVolume(1f)
+            if (ezPaused) { ezPaused = false; player.controller?.play() }
+        }
+    }
+
+    // Yedekten geri yükleme (2.x'in "Yedek al" dosyası)
+
+    private fun bkKey(title: String, artist: String): String {
+        val a = artist.replace(Regex("\\s*[\\(\\[]?\\s*(feat\\.?|ft\\.?|featuring)\\s+[^\\)\\]]*[\\)\\]]?\\s*$", RegexOption.IGNORE_CASE), "").trim()
+        return fold(title).replace(Regex("[^a-z0-9]+"), "") + "|" + fold(a).replace(Regex("[^a-z0-9]+"), "")
+    }
+
+    fun importBackup(text: String) {
+        viewModelScope.launch {
+            try {
+                val d = org.json.JSONObject(text)
+                if (d.optString("app") != "kameri-muzik") { post("Bu bir Kamerî Müzik yedeği değil"); return@launch }
+                val byKeyMap = HashMap<String, Track>(); val byTitle = HashMap<String, Track>()
+                tracks.filter { !it.isVideo }.forEach { t ->
+                    byKeyMap[bkKey(t.title, t.artist)] = t
+                    byTitle.putIfAbsent(bkKey(t.title, "").substringBefore('|'), t)
+                }
+                fun find(k: String): Track? = byKeyMap[k] ?: byTitle[k.substringBefore('|')]
+                var matched = 0; var radios = 0; var lists = 0
+                var fav = favorites; var counts = playCounts
+                val songs = d.optJSONArray("songs") ?: org.json.JSONArray()
+                for (i in 0 until songs.length()) {
+                    val o = songs.getJSONObject(i)
+                    if (o.optInt("radio") == 1 || o.optBoolean("radio")) {
+                        val url = o.optString("stream")
+                        if (url.isNotBlank() && stations.none { it.url == url }) { addStation(Station(url, o.optString("t"), o.optString("a"), "")); radios++ }
+                        continue
+                    }
+                    val t = find(o.optString("k")) ?: continue
+                    matched++
+                    if (o.optBoolean("fav")) fav = fav + t.key
+                    val pl = o.optInt("plays"); if (pl > (counts[t.key] ?: 0)) counts = counts + (t.key to pl)
+                    val lrc = o.optString("lrc"); val lyr = o.optString("lyr")
+                    if (lrc.isNotBlank()) LyricsRepo.saveLrc(getApplication(), t, lrc)
+                    else if (lyr.isNotBlank() && LyricsRepo.cached(getApplication(), t) == null) LyricsRepo.saveLrc(getApplication(), t, lyr)
+                }
+                favorites = fav; prefs.saveFavorites(fav)
+                playCounts = counts; prefs.savePlayCounts(counts)
+                val ls = d.optJSONArray("lists") ?: org.json.JSONArray()
+                for (i in 0 until ls.length()) {
+                    val o = ls.getJSONObject(i)
+                    val keys = o.optJSONArray("keys") ?: continue
+                    val list = (0 until keys.length()).mapNotNull { find(keys.getString(it)) }.distinctBy { it.key }
+                    if (list.isEmpty()) continue
+                    val name = o.optString("name").ifBlank { "Liste" }
+                    createPlaylist(if (playlists.any { it.name == name }) "$name (yedek)" else name, list)
+                    lists++
+                }
+                post("Geri yüklendi: $matched parçanın bilgisi, $lists liste" + if (radios > 0) ", $radios radyo" else "")
+            } catch (e: Exception) {
+                post("Yedek okunamadı")
+            }
+        }
+    }
 
     // Uyku zamanlayıcısı
 

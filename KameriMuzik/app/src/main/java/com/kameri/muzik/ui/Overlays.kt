@@ -13,6 +13,9 @@ sealed interface ListRef {
     data object Recent : ListRef
     data object MostPlayed : ListRef
     data object Favorites : ListRef
+    data object Fresh : ListRef
+    data object FavLow : ListRef
+    data object Forgotten : ListRef
 }
 
 /** Alttan açılan paneller ve diyaloglar. */
@@ -29,6 +32,12 @@ sealed interface Sheet {
     data object Queue : Sheet
     data object Lyrics : Sheet
     data object Equalizer : Sheet
+    data class RadioSearch(val popular: Boolean) : Sheet
+    data object RadioUrl : Sheet
+    data object PodcastSearch : Sheet
+    data object PodcastUrl : Sheet
+    data class PodcastDetail(val id: String) : Sheet
+    data object Ezan : Sheet
 }
 
 @Stable

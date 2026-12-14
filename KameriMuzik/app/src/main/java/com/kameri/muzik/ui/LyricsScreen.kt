@@ -87,7 +87,7 @@ fun LyricsScreen(vm: MainViewModel) {
         lyrics = LyricsRepo.get(ctx, t, force)
         loading = false; tried = true
     }
-    LaunchedEffect(track?.key) { if (lyrics == null) load(false) }
+    LaunchedEffect(track?.key) { if (lyrics == null && track != null && track.id >= 0) load(false) }
 
     // Çalma konumu: sözlerin akması için sık okunur.
     var pos by remember { mutableLongStateOf(0L) }
@@ -119,6 +119,7 @@ fun LyricsScreen(vm: MainViewModel) {
                 val l = lyrics
                 when {
                     track == null -> Unit
+                    track.id < 0 -> Message("Bu yayında söz yok", "Radyo ve podcastlerde şarkı sözü gösterilmez.", null) {}
                     loading && l == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = night.gold, strokeWidth = 2.5.dp)

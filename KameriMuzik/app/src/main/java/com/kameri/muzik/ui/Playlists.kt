@@ -49,6 +49,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -168,6 +171,22 @@ fun PlaylistsTab(vm: MainViewModel, bottomSpace: Dp, query: String) {
                     }
                     SmartChip(Icons.Rounded.Favorite, "Beğeniler", favs.size, Modifier.weight(1f)) {
                         overlays.openList = ListRef.Favorites
+                    }
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                val fresh = remember(vm.tracks) { vm.freshDownloads().size }
+                val favLow = remember(vm.tracks, vm.favorites, vm.playCounts) { vm.favoritesRarelyPlayed().size }
+                val forgot = remember(vm.tracks, vm.lastPlayed) { vm.forgotten().size }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SmartChip(Icons.Rounded.NewReleases, "Yeni inenler", fresh, Modifier.weight(1f)) {
+                        overlays.openList = ListRef.Fresh
+                    }
+                    SmartChip(Icons.Rounded.FavoriteBorder, "Az dinlenen", favLow, Modifier.weight(1f)) {
+                        overlays.openList = ListRef.FavLow
+                    }
+                    SmartChip(Icons.Rounded.HourglassBottom, "Unutulanlar", forgot, Modifier.weight(1f)) {
+                        overlays.openList = ListRef.Forgotten
                     }
                 }
             }
@@ -321,12 +340,18 @@ fun PlaylistScreen(vm: MainViewModel, ref: ListRef, onPlay: (List<Track>, Int) -
         ListRef.Recent -> "Son eklenenler"
         ListRef.MostPlayed -> "En çok dinlenenler"
         ListRef.Favorites -> "Beğeniler"
+        ListRef.Fresh -> "Yeni inenler"
+        ListRef.FavLow -> "Beğenip az dinlediklerin"
+        ListRef.Forgotten -> "Uzun zamandır dinlemediklerin"
     }
     val tracks = when (ref) {
         is ListRef.User -> remember(user, vm.byKey) { vm.tracksOf(user!!) }
         ListRef.Recent -> remember(vm.tracks) { vm.recentlyAdded() }
         ListRef.MostPlayed -> remember(vm.tracks, vm.playCounts) { vm.mostPlayed() }
         ListRef.Favorites -> remember(vm.tracks, vm.favorites) { vm.tracks.filter { it.key in vm.favorites } }
+        ListRef.Fresh -> remember(vm.tracks) { vm.freshDownloads() }
+        ListRef.FavLow -> remember(vm.tracks, vm.favorites, vm.playCounts) { vm.favoritesRarelyPlayed() }
+        ListRef.Forgotten -> remember(vm.tracks, vm.lastPlayed) { vm.forgotten() }
     }
     val icon = when (ref) {
         ListRef.Recent -> Icons.Rounded.History
@@ -439,6 +464,9 @@ fun PlaylistScreen(vm: MainViewModel, ref: ListRef, onPlay: (List<Track>, Int) -
                                 ListRef.MostPlayed -> "Dinledikçe en sevdiğin parçalar burada belirir."
                                 ListRef.Favorites -> "Beğendiğin parçalar burada toplanır."
                                 ListRef.Recent -> "Cihazda müzik bulunamadı."
+                                ListRef.Fresh -> "Son 7 günde yeni parça eklenmemiş."
+                                ListRef.FavLow -> "Beğendiğin her parçayı sık dinliyorsun."
+                                ListRef.Forgotten -> "Bir ay önce dinleyip sonra unuttuğun parçalar burada belirir."
                             },
                             style = KType.Subtitle,
                             color = c.textSecondary,
