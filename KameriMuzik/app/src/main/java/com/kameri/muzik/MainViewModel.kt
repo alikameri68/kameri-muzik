@@ -157,7 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!silent) loading = true
             try {
                 val before = byKey.keys
-                val loaded = MediaRepository.load(getApplication(), hideShortAudio)
+                val loaded = MediaRepository.load(getApplication(), hideShortAudio).distinctBy { it.key }
                 tracks = loaded
                 byKey = loaded.associateBy { it.key }
                 if (loadedOnce) {

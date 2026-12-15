@@ -84,12 +84,13 @@ object RadioRepo {
             val text = runCatching { httpGet("https://$h.api.radio-browser.info$path") }.getOrNull() ?: continue
             val arr = runCatching { JSONArray(text) }.getOrNull() ?: continue
             val seen = HashSet<String>()
+            val seenUrl = HashSet<String>()
             val out = ArrayList<Station>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val name = o.optString("name").trim()
                 val url = o.optString("url_resolved").ifBlank { o.optString("url") }
-                if (name.isEmpty() || url.isBlank() || !seen.add(name.lowercase())) continue
+                if (name.isEmpty() || url.isBlank() || !seen.add(name.lowercase()) || !seenUrl.add(url)) continue
                 val tags = o.optString("tags").split(',').filter { it.isNotBlank() }.take(2).joinToString(", ")
                 val sub = listOf(o.optString("state").ifBlank { o.optString("country") }, tags,
                     o.optInt("bitrate").takeIf { it > 0 }?.let { "$it kbps" } ?: "").filter { it.isNotBlank() }.joinToString(" · ")
@@ -132,7 +133,7 @@ object PodcastRepo {
             val o = arr.getJSONObject(it)
             val feed = o.optString("feedUrl"); if (feed.isBlank()) return@mapNotNull null
             PodcastHit(feed, o.optString("collectionName").ifBlank { o.optString("trackName") }, o.optString("artistName"), o.optString("artworkUrl600").ifBlank { o.optString("artworkUrl100") })
-        }
+        }.distinctBy { it.feed }
     }
 
     /** Akışı indirip ayrıştırır: podcast bilgisi ve en yeni bölümler. */
@@ -198,6 +199,8 @@ object PodcastRepo {
             ev = p.next()
         }
         eps.sortByDescending { it.date }
+        val unique = eps.distinctBy { it.url }
+        eps.clear(); eps.addAll(unique)
         val pod = Podcast(onlineId(feed).toString(), feed, title.ifBlank { "Podcast" }, author, image)
         return pod to eps
     }
@@ -212,7 +215,7 @@ class OnlineStore(private val context: Context) {
 
     fun stations(): List<Station> = runCatching {
         val a = JSONArray(sp.getString("radios", "[]"))
-        (0 until a.length()).map { val o = a.getJSONObject(it); Station(o.getString("url"), o.getString("name"), o.optString("sub"), o.optString("art")) }
+        (0 until a.length()).map { val o = a.getJSONObject(it); Station(o.getString("url"), o.getString("name"), o.optString("sub"), o.optString("art")) }.distinctBy { it.url }
     }.getOrDefault(emptyList())
 
     fun saveStations(v: List<Station>) {
@@ -225,7 +228,7 @@ class OnlineStore(private val context: Context) {
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Podcast(o.getString("id"), o.getString("feed"), o.getString("title"), o.optString("author"), o.optString("image"), o.optLong("seen"), o.optInt("new"))
-        }
+        }.distinctBy { it.id }
     }.getOrDefault(emptyList())
 
     fun savePodcasts(v: List<Podcast>) {
@@ -235,7 +238,7 @@ class OnlineStore(private val context: Context) {
 
     fun episodes(id: String): List<Episode> = runCatching {
         val a = JSONArray(epsFile(id).readText())
-        (0 until a.length()).map { val o = a.getJSONArray(it); Episode(o.getString(0), o.getString(1), o.getLong(2), o.getLong(3)) }
+        (0 until a.length()).map { val o = a.getJSONArray(it); Episode(o.getString(0), o.getString(1), o.getLong(2), o.getLong(3)) }.distinctBy { it.url }
     }.getOrDefault(emptyList())
 
     fun saveEpisodes(id: String, v: List<Episode>) {

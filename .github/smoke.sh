@@ -1,56 +1,86 @@
 #!/usr/bin/env bash
-# Emülatörde kurulum + açılış denemesi. Çökme olursa yığın izi günlüğe yazılır.
-set -x
-APK="$1"; OUT="$2"; mkdir -p "$OUT"
+# Emülatörde gerçekçi açılış ve kullanım denemesi. Çökmeler yığın iziyle günlüğe yazılır.
+APK="$1"; OUT="$2"; SHOTS="${3:-0}"; mkdir -p "$OUT"
 PKG=com.kameri.muzik
+REL=https://github.com/alikameri68/kameri-muzik/releases/download
 adb wait-for-device
-adb shell settings put global window_animation_scale 0
-adb shell settings put global transition_animation_scale 0
-adb shell settings put global animator_duration_scale 0
-adb install -r -g "$APK" || adb install -r "$APK"
-# Deneme müzikleri (sinüs WAV) — kitaplık boş olmasın
-python3 - <<'P'
-import wave, struct, math
-for i,(f,s) in enumerate([(440,8),(523,12),(330,6)]):
-    w=wave.open(f"/tmp/deneme{i}.wav","wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
-    w.writeframes(b"".join(struct.pack("<hh",int(9000*math.sin(2*math.pi*f*n/44100)),int(9000*math.sin(2*math.pi*f*1.5*n/44100))) for n in range(44100*s)))
-    w.close()
-P
-for i in 0 1 2; do adb push /tmp/deneme$i.wav /sdcard/Music/deneme$i.wav; done
-adb shell content call --method scan_volume --uri content://media --arg external_primary || true
-sleep 3
-run() {
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+echo "API $api"
+
+# Gerçekçi medya: etiketli ve kapaklı MP3, M4A, video
+cd /tmp
+ffmpeg -loglevel error -y -f lavfi -i "testsrc=size=600x600:rate=1" -frames:v 1 kapak.jpg
+for i in 1 2 3 4 5 6; do
+  ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=$((200*i)):duration=$((20+i*7))" -i kapak.jpg -map 0 -map 1 -c:a libmp3lame -b:a 192k -c:v mjpeg -disposition:v attached_pic \
+    -metadata title="Şarkı $i Ğüşiöç" -metadata artist="Sanatçı $((i%3))" -metadata album="Albüm $((i%2))" -metadata track="$i" -metadata date=2020 s$i.mp3
+  adb push s$i.mp3 /sdcard/Music/ >/dev/null
+done
+ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=330:duration=40" -c:a aac -metadata title="M4A deneme" -metadata artist="Sanatçı 1" m.m4a && adb push m.m4a /sdcard/Music/ >/dev/null
+ffmpeg -loglevel error -y -f lavfi -i "testsrc=size=1280x720:rate=25:duration=12" -f lavfi -i "sine=frequency=500:duration=12" -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest v.mp4 && adb push v.mp4 /sdcard/Movies/ >/dev/null
+ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=700:duration=2" kisa.mp3 && adb push kisa.mp3 /sdcard/Download/ >/dev/null
+adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music >/dev/null 2>&1
+sleep 4
+cd - >/dev/null
+
+check() {
   name="$1"
-  adb logcat -c
-  adb shell am start -W -n $PKG/.MainActivity
-  sleep 14
-  adb exec-out screencap -p > "$OUT/$name-1.png"
-  # biraz dokun: ilk satıra bas, sonra oynatıcıyı aç
-  adb shell input tap 540 900; sleep 4
-  adb exec-out screencap -p > "$OUT/$name-2.png"
-  adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 6
-  adb exec-out screencap -p > "$OUT/$name-3.png"
-  adb logcat -d -v brief > "$OUT/$name-logcat.txt"
-  adb logcat -d -b crash > "$OUT/$name-crash.txt"
-  if grep -qE "FATAL EXCEPTION|ANR in $PKG" "$OUT/$name-logcat.txt" "$OUT/$name-crash.txt"; then
-    echo "=== $name: ÇÖKME ==="
-    grep -A40 -E "FATAL EXCEPTION|ANR in" "$OUT/$name-crash.txt" "$OUT/$name-logcat.txt" | head -120
-    echo "CRASH" >> "$OUT/status.txt"
+  adb logcat -d -v brief > "$OUT/$name.txt"
+  adb logcat -d -b crash > "$OUT/$name-crash.txt" 2>/dev/null
+  if grep -qE "FATAL EXCEPTION|Fatal signal|ANR in $PKG" "$OUT/$name.txt" "$OUT/$name-crash.txt"; then
+    echo "##### $name: ÇÖKME (API $api) #####"
+    cat "$OUT/$name-crash.txt" | head -80
+    grep -B2 -A45 -E "FATAL EXCEPTION|Fatal signal|ANR in" "$OUT/$name.txt" | head -120
+    echo CRASH >> "$OUT/status.txt"
   else
-    echo "=== $name: çökme yok ==="
+    echo "##### $name: tamam (API $api) #####"
   fi
-  adb shell pidof $PKG && echo "$name: süreç çalışıyor" || echo "$name: SÜREÇ YOK"
-  adb shell run-as $PKG cat files/crash.txt 2>/dev/null | head -60
+  adb logcat -c
 }
-run izinli
-adb shell am force-stop $PKG
-run ikinci
-# izinsiz temiz kurulum
-adb uninstall $PKG
-adb install -r "$APK"
-run izinsiz
-adb shell pm grant $PKG android.permission.READ_MEDIA_AUDIO || true
-adb shell pm grant $PKG android.permission.READ_MEDIA_VIDEO || true
-adb shell am force-stop $PKG
-run izinsonra
+shot() {
+  [ "$SHOTS" = "1" ] || return
+  adb exec-out screencap -p > /tmp/sc.png
+  echo "=====EKRAN $1 BAŞLA====="; base64 -w 0 /tmp/sc.png; echo; echo "=====EKRAN $1 BİTTİ====="
+}
+start() { adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep "${1:-10}"; }
+grant() { for p in READ_MEDIA_AUDIO READ_MEDIA_VIDEO POST_NOTIFICATIONS READ_EXTERNAL_STORAGE; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done; }
+
+# 1) 2.5'ten güncelleme (kullanıcının geçtiği yol)
+curl -sL -o /tmp/old25.apk $REL/v2.5.17/KameriMuzik-2.5.17.apk
+adb install -r -g /tmp/old25.apk >/dev/null; grant; adb logcat -c
+start 10; adb shell input keyevent KEYCODE_MEDIA_PLAY; sleep 4
+adb install -r "$APK" >/dev/null; grant; adb logcat -c
+start 14; shot acilis
+check "2.5-ten-guncelleme"
+
+# 2) 3.2.23'te çalarken güncelleme (oturum kaydı ile)
+adb uninstall $PKG >/dev/null
+curl -sL -o /tmp/old32.apk $REL/v3.2.23/KameriMuzik-3.2.23.apk
+adb install -r -g /tmp/old32.apk >/dev/null; grant
+start 10; adb shell input tap 540 1100; sleep 6; adb shell input keyevent KEYCODE_HOME; sleep 2
+adb install -r "$APK" >/dev/null; grant; adb logcat -c
+start 14
+check "3.2-den-guncelleme"
+
+# 3) Temiz kurulum, izinsiz açılış, sonra izin
+adb uninstall $PKG >/dev/null; adb install -r "$APK" >/dev/null; adb logcat -c
+start 8; shot izin
+adb shell input keyevent KEYCODE_BACK; sleep 1
+grant; adb shell am force-stop $PKG; start 12
+check "temiz-kurulum"
+
+# 4) Gezinme: ekranlar, oynatıcı, arka plan / ön plan, döndürme
+for y in 600 900 1200; do adb shell input tap 540 $y; sleep 3; done
+shot oynatici
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_HOME; sleep 3; start 5
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; sleep 4; adb shell settings put system user_rotation 0; sleep 3
+check "gezinme"
+
+# 5) Rastgele dokunma testi (monkey)
+adb shell monkey -p $PKG --throttle 120 --pct-syskeys 0 --pct-appswitch 0 --pct-anyevent 0 --ignore-security-exceptions -s 7 -v 2500 > "$OUT/monkey.txt" 2>&1
+grep -A40 -E "// CRASH|// NOT RESPONDING" "$OUT/monkey.txt" | head -80
+check "monkey"
+shot son
 exit 0
