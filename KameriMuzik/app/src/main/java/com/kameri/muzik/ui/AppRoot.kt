@@ -90,7 +90,8 @@ private fun AppContent(vm: MainViewModel, overlays: Overlays) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    val expansion = remember { Animatable(0f) }
+    // Yay animasyonu 1'i aşıp eksi boşluk hesaplatmasın diye sınırlı (Galaxy Tab çökmesi).
+    val expansion = remember { Animatable(0f).apply { updateBounds(0f, 1f) } }
     val expanded by remember { derivedStateOf { expansion.value > 0.5f } }
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     val inPip = PipState.inPip

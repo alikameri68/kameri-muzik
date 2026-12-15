@@ -128,8 +128,8 @@ fun PlayerSheet(
         val margin = px(10)
         val collapsedY = (fullH - miniH - navBottomPx - margin).coerceAtLeast(1f)
 
-        val f = expansion.value
-        val side = lerp(margin, 0f, f)
+        val f = expansion.value.coerceIn(0f, 1f)
+        val side = lerp(margin, 0f, f).coerceAtLeast(0f)
         val width = fullW - 2f * side
         val shape = RoundedCornerShape(lerp(20f, 0f, f).dp)
 
@@ -194,7 +194,7 @@ fun PlayerSheet(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = expansion.value }
+                    .graphicsLayer { alpha = expansion.value.coerceIn(0f, 1f) }
                     .background(Brush.verticalGradient(listOf(ambient, night.bg)))
             )
 
