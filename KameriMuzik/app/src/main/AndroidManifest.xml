@@ -36,6 +36,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:process=":crash"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"

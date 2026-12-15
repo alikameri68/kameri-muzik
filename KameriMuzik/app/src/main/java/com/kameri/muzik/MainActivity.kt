@@ -1,5 +1,7 @@
 package com.kameri.muzik
 
+import android.content.Intent
+
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.os.Bundle
@@ -12,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kameri.muzik.ui.AppRoot
-import com.kameri.muzik.ui.CrashScreen
 import com.kameri.muzik.ui.theme.KameriTheme
 
 /** Pencere içinde pencere durumu; arayüz ile Activity arasında paylaşılır. */
@@ -29,13 +30,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val report = CrashLog.pending(this)
         if (report != null) {
-            setContent {
-                CrashScreen(
-                    text = report,
-                    onContinue = { CrashLog.clear(this); CrashLog.restart(this) },
-                    onReset = { CrashLog.resetAndRestart(this) },
-                )
-            }
+            // Önceki açılışta kalan kayıt: sade hata ekranına yönlendir.
+            startActivity(Intent(this, CrashActivity::class.java).putExtra(CrashActivity.EXTRA, report))
+            finish()
             return
         }
         setContent {

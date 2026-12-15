@@ -15,7 +15,9 @@ import java.io.File
  */
 object CrashLog {
     private fun file(ctx: Context) = File(ctx.filesDir, "crash.txt")
-    private fun sp(ctx: Context) = ctx.getSharedPreferences("kameri_diag", Context.MODE_PRIVATE)
+    // Hata ekranı ayrı süreçte çalıştığı için "görüldü" bilgisi dosyada tutulur (ön bellek yok).
+    private fun seenFile(ctx: Context) = File(ctx.filesDir, "crash_seen")
+    private fun seen(ctx: Context): Long = runCatching { seenFile(ctx).readText().trim().toLong() }.getOrDefault(0L)
 
     /** Gösterilmemiş bir çökme varsa metnini döndürür. */
     fun pending(ctx: Context): String? {
@@ -30,8 +32,7 @@ object CrashLog {
     private fun systemExit(ctx: Context): String? {
         if (Build.VERSION.SDK_INT < 30) return null
         val am = ctx.getSystemService(ActivityManager::class.java) ?: return null
-        val seen = sp(ctx).getLong("seen", 0L)
-        val since = maxOf(seen, System.currentTimeMillis() - 3L * 24 * 3600 * 1000)
+        val since = maxOf(seen(ctx), System.currentTimeMillis() - 3L * 24 * 3600 * 1000)
         val bad = setOf(
             ApplicationExitInfo.REASON_CRASH,
             ApplicationExitInfo.REASON_CRASH_NATIVE,
@@ -72,7 +73,7 @@ object CrashLog {
     /** Gösterildi olarak işaretle; aynı çökme bir daha gösterilmez. */
     fun clear(ctx: Context) {
         runCatching { file(ctx).delete() }
-        sp(ctx).edit().putLong("seen", System.currentTimeMillis()).commit()
+        runCatching { seenFile(ctx).writeText(System.currentTimeMillis().toString()) }
     }
 
     /** Ayarları ve önbellekleri silip baştan başlatır (müzik dosyalarına dokunmaz). */
@@ -84,6 +85,13 @@ object CrashLog {
     }
 
     fun restart(ctx: Context) {
+        // Arka planda kalmış ana süreci de kapat; eski ayarları geri yazmasın.
+        runCatching {
+            val me = android.os.Process.myPid()
+            ctx.getSystemService(ActivityManager::class.java)?.runningAppProcesses
+                ?.filter { it.pid != me && it.uid == android.os.Process.myUid() }
+                ?.forEach { android.os.Process.killProcess(it.pid) }
+        }
         val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
         ctx.startActivity(Intent.makeRestartActivityTask(intent.component))
         Runtime.getRuntime().exit(0)

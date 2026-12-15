@@ -4,6 +4,9 @@ APK="$1"; OUT="$2"; SHOTS="${3:-0}"; mkdir -p "$OUT"
 PKG=com.kameri.muzik
 REL=https://github.com/alikameri68/kameri-muzik/releases/download
 adb wait-for-device
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do sleep 2; done
+adb shell mkdir -p /sdcard/Music /sdcard/Movies /sdcard/Download
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "API $api"
 
@@ -132,4 +135,13 @@ adb shell monkey -p $PKG --throttle 120 --pct-syskeys 0 --pct-appswitch 0 --pct-
 grep -A40 -E "// CRASH|// NOT RESPONDING" "$OUT/monkey.txt" | head -80
 check "monkey"
 shot son
+
+# 7) Hata ekranı: sahte bir kayıt bırakıp açılışta gösterildiğini doğrula
+adb shell am force-stop $PKG
+u=$(adb shell stat -c %u /data/data/$PKG | tr -d '\r')
+adb shell "mkdir -p /data/data/$PKG/files && echo 'DENEME KAYDI java.lang.IllegalStateException: deneme' > /data/data/$PKG/files/crash.txt && chown $u:$u /data/data/$PKG/files/crash.txt"
+start 6
+shot hata-ekrani
+adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2
+check "hata-ekrani"
 exit 0
