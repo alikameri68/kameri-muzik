@@ -27,10 +27,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val crash = java.io.File(filesDir, "crash.txt")
-        if (crash.exists()) {
-            val text = runCatching { crash.readText() }.getOrDefault("")
-            setContent { CrashScreen(text) { crash.delete(); recreate() } }
+        val report = CrashLog.pending(this)
+        if (report != null) {
+            setContent {
+                CrashScreen(
+                    text = report,
+                    onContinue = { CrashLog.clear(this); CrashLog.restart(this) },
+                    onReset = { CrashLog.resetAndRestart(this) },
+                )
+            }
             return
         }
         setContent {

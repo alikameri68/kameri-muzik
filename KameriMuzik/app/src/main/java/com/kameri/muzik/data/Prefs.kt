@@ -10,6 +10,9 @@ class Prefs(context: Context) {
 
     fun favorites(): Set<String> = sp.getStringSet("fav", emptySet())?.toSet() ?: emptySet()
 
+    fun listen(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
+    fun unlisten(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(l)
+
     fun saveFavorites(value: Set<String>) {
         sp.edit().putStringSet("fav", value).apply()
     }

@@ -98,7 +98,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var sleepJob: Job? = null
     private var restored = false
 
+    // Bildirimden beğenilince uygulamadaki liste de güncellensin.
+    private val favListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+        if (k == "fav") { val f = prefs.favorites(); if (f != favorites) favorites = f }
+    }
+
     init {
+        prefs.listen(favListener)
         player.onConnected = { tryRestore() }
         player.onPausedAtEnd = { sleep = null; post("İyi uykular") }
         player.connect()
@@ -560,6 +566,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Kitaplık bakımı
+
+    /** Aynı ad ve sanatçıya, birbirine yakın süreye sahip parçalar. İlki saklanacak olandır. */
+    fun duplicateGroups(): List<List<Track>> =
+        tracks.asSequence().filter { !it.isVideo }
+            .groupBy { bkKey(it.title, it.artist) + "#" + (it.durationMs + 2500) / 5000 }
+            .values.filter { it.size > 1 }
+            .map { g -> g.sortedWith(compareByDescending<Track> { playCounts[it.key] ?: 0 }.thenBy { it.dateAdded }) }
+            .sortedBy { it.first().title.lowercase() }
+
+    fun untaggedTracks(): List<Track> = tracks.filter { !it.isVideo && it.artist == "Bilinmeyen sanatçı" }
+
+    fun shortTracks(): List<Track> = tracks.filter { !it.isVideo && it.durationMs < MediaRepository.SHORT_AUDIO_MS }
+
+    /** Silme onaylandıktan sonra kitaplıktan, listelerden ve beğenilerden düşürülür. */
+    fun afterDelete(removed: List<Track>) {
+        val keys = removed.map { it.key }.toSet()
+        tracks = tracks.filter { it.key !in keys }
+        byKey = tracks.associateBy { it.key }
+        if (favorites.any { it in keys }) { favorites = favorites - keys; prefs.saveFavorites(favorites) }
+        if (playlists.any { p -> p.keys.any { it in keys } }) savePlaylists(playlists.map { p -> p.copy(keys = p.keys.filter { it !in keys }) })
+        post(if (removed.size == 1) "Dosya silindi" else "${removed.size} dosya silindi")
+        refresh(silent = true)
+    }
+
     // Yedekten geri yükleme (2.x'in "Yedek al" dosyası)
 
     private fun bkKey(title: String, artist: String): String {
@@ -665,6 +696,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        prefs.unlisten(favListener)
         saveSession()
         observer.stop()
         sleepJob?.cancel()

@@ -14,14 +14,12 @@ class App : Application(), ImageLoaderFactory {
             runCatching {
                 val sw = java.io.StringWriter()
                 error.printStackTrace(java.io.PrintWriter(sw))
-                val info = "Kamerî Müzik " + runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() +
-                    " · Android " + android.os.Build.VERSION.RELEASE + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
-                    " · " + thread.name + "\n\n"
+                val info = CrashLog.header(this) + " · " + thread.name + "\n\n"
                 java.io.File(filesDir, "crash.txt").writeText(info + sw.toString().take(12000))
             }
             previous?.uncaughtException(thread, error)
         }
-        com.kameri.muzik.playback.SoundFx.init(this)
+        runCatching { com.kameri.muzik.playback.SoundFx.init(this) }
     }
 
     // Video dosyalarından küçük resim çıkarabilmek için kare çözücü eklenir.

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -133,6 +135,7 @@ fun SheetHost(vm: MainViewModel) {
         Sheet.Ezan -> EzanSheet(vm)
         Sheet.AiList -> AiListSheet(vm)
         Sheet.AiKey -> AiKeySheet(vm)
+        Sheet.Health -> HealthSheet(vm)
     }
 }
 
@@ -140,7 +143,7 @@ fun SheetHost(vm: MainViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun KSheet(content: @Composable ColumnScope.() -> Unit) {
+internal fun KSheet(scrollable: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalKameriColors.current
     val overlays = LocalOverlays.current
     ModalBottomSheet(
@@ -159,7 +162,9 @@ internal fun KSheet(content: @Composable ColumnScope.() -> Unit) {
             )
         },
     ) {
-        Column(Modifier.padding(bottom = 16.dp), content = content)
+        // Uzun sayfalar büyük yazıda ekrana sığmayabilir; kaydırılabilir olsun.
+        val scroll = if (scrollable) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier
+        Column(Modifier.then(scroll).padding(bottom = 16.dp), content = content)
     }
 }
 
@@ -267,7 +272,7 @@ private fun TrackActionsSheet(vm: MainViewModel, sheet: Sheet.TrackActions) {
     val track = sheet.track
     val favorite = track.key in vm.favorites
     val inList = sheet.inList?.let { vm.playlist(it) }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader(track.title, "${track.artist} · ${formatTime(track.durationMs)}", track)
         SheetItem(Icons.AutoMirrored.Rounded.QueueMusic, "Sıradaki olarak çal") {
             vm.playNext(track); overlays.close()
@@ -506,7 +511,7 @@ private fun SettingsSheet(vm: MainViewModel) {
             if (text != null) { vm.importBackup(text); overlays.close() } else vm.post("Dosya okunamadı")
         }
     }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Ayarlar", "${vm.tracks.count { !it.isVideo }} parça · ${vm.tracks.count { it.isVideo }} video · ${vm.playlists.size} liste")
 
         SectionLabel("Görünüm")
@@ -570,6 +575,9 @@ private fun SettingsSheet(vm: MainViewModel) {
         SheetItem(Icons.Rounded.Sync, if (vm.loading) "Taranıyor…" else "Şimdi tara", tint = c.gold) {
             vm.refresh()
         }
+        SheetItem(Icons.Rounded.CleaningServices, "Kitaplık bakımı: kopyalar ve gereksiz dosyalar", tint = c.gold) {
+            overlays.show(Sheet.Health)
+        }
     }
 }
 
@@ -607,7 +615,7 @@ private fun SleepTimerSheet(vm: MainViewModel) {
             delay(1000)
         }
     }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader(
             "Uyku zamanlayıcısı",
             when {
@@ -650,7 +658,7 @@ private fun SleepTimerSheet(vm: MainViewModel) {
 @Composable
 private fun SpeedSheet(vm: MainViewModel) {
     val speed = vm.player.speed
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Çalma hızı", "Perde korunur; ses incelip kalınlaşmaz")
         FlowRow(
             Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
@@ -770,7 +778,7 @@ fun NoticeHost(vm: MainViewModel, modifier: Modifier = Modifier) {
 private fun EqualizerSheet() {
     val c = LocalKameriColors.current
     val fx = com.kameri.muzik.playback.SoundFx
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Ekolayzır", if (fx.available) "Telefonun ses motorunda işlenir; kalite kaybı olmaz" else "Bir şarkı çalınca ayarlar etkin olur")
         ToggleRow(
             title = "Ses efektleri",

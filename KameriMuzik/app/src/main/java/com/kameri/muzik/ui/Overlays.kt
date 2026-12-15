@@ -40,6 +40,7 @@ sealed interface Sheet {
     data object Ezan : Sheet
     data object AiList : Sheet
     data object AiKey : Sheet
+    data object Health : Sheet
 }
 
 @Stable

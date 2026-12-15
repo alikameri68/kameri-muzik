@@ -283,7 +283,7 @@ fun RadioUrlSheet(vm: MainViewModel) {
     val overlays = LocalOverlays.current
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Adresle radyo ekle", "Radyonun sitesindeki “canlı dinle” bağlantısı")
         InputField(name, "Radyonun adı") { name = it }
         InputField(url, "https://…", KeyboardType.Uri) { url = it }
@@ -379,7 +379,7 @@ fun PodcastUrlSheet(vm: MainViewModel) {
     val overlays = LocalOverlays.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Adresle podcast ekle", "Podcastin sitesindeki RSS bağlantısı")
         InputField(url, "https://…/feed.xml", KeyboardType.Uri) { url = it }
         Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
@@ -510,7 +510,7 @@ fun AiListSheet(vm: MainViewModel) {
     val overlays = LocalOverlays.current
     val scope = rememberCoroutineScope()
     var want by remember { mutableStateOf("") }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Bana liste kur", "Kitaplığından, isteğine göre")
         InputField(want, "Ör. Bozkır havası, türküler, 1 saat") { want = it }
         FlowRow(
@@ -548,7 +548,7 @@ fun AiListSheet(vm: MainViewModel) {
 fun AiKeySheet(vm: MainViewModel) {
     val overlays = LocalOverlays.current
     var key by remember { mutableStateOf(vm.geminiKey) }
-    KSheet {
+    KSheet(scrollable = true) {
         SheetHeader("Gemini anahtarı", "aistudio.google.com/apikey adresinden ücretsiz alınır")
         InputField(key, "AIza…") { key = it }
         Row(Modifier.padding(horizontal = 22.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
